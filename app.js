@@ -200,6 +200,8 @@ function loadWord(index) {
 
 function renderThumbs(word) {
   el.charsRow.innerHTML = '';
+  // У составных слов (2+ иероглифа) текущий иероглиф подсвечивается красным
+  el.charsRow.classList.toggle('multi', word.hanzi.length > 1);
   word.hanzi.split('').forEach((ch, i) => {
     const d = document.createElement('div');
     d.className = 'char-thumb';

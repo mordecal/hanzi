@@ -1031,7 +1031,7 @@ body{
 }
 .trace-line{
   fill:none;
-  stroke:#ffffff;
+  stroke:#2F8FD8;
   stroke-width:3.4;
   stroke-linecap:round;
   stroke-dasharray:6 8;
@@ -1039,7 +1039,7 @@ body{
 }
 .trace-end{
   fill:none;
-  stroke:#ffffff;
+  stroke:#2F8FD8;
   stroke-width:3.4;
   stroke-linecap:round;
   stroke-linejoin:round;
@@ -1047,7 +1047,7 @@ body{
 }
 .trace-arrow{
   fill:none;
-  stroke:#BD3039;
+  stroke:#2F8FD8;
   stroke-width:4;
   stroke-linecap:round;
   stroke-linejoin:round;
@@ -1056,3 +1056,19 @@ body{
 .trace-guide.drawing .trace-line,
 .trace-guide.drawing .trace-end,
 .trace-guide.drawing .trace-arrow{opacity:.3;}
+
+/* ===================== Составные слова: текущий иероглиф красным ===================== */
+:root{
+  --hl-red:#C0392B;
+  --hl-red-bg:rgba(192,57,43,.1);
+}
+.chars-row.multi .char-thumb.active:not(.done){
+  color:var(--hl-red);
+  border-color:var(--hl-red);
+  background:var(--hl-red-bg);
+}
+/* На третьей попытке иероглифы скрыты, но видно, какой по счёту пишется сейчас */
+.chars-row.multi.concealed{visibility:visible;}
+.chars-row.multi.concealed .char-thumb,
+.chars-row.multi.concealed .char-thumb.done,
+.chars-row.multi.concealed .char-thumb.active:not(.done){color:transparent;}
