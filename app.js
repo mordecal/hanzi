@@ -181,13 +181,149 @@ function renderSegments(index) {
   });
 }
 
+// ===================== Пиньинь по слогам (составные слова) =====================
+// Делит пиньинь на n слогов по правилам: [инициаль] + гласные + [n | ng | r].
+// Возвращает куски исходной строки: { text, syl } (syl — номер слога, null у разделителей),
+// либо null, если разделить не удалось (тогда пиньинь показывается обычным текстом).
+function splitPinyin(pinyinStr, n) {
+  const baseOf = (ch) => ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const letters = [];
+  const tokens = [];
+  let sep = false;
+  [...pinyinStr.normalize('NFC')].forEach((ch) => {
+    if (/[\s'’\-\/(),.]/.test(ch)) {
+      tokens.push({ sep: ch });
+      sep = true;
+    } else {
+      letters.push({ ch, base: baseOf(ch) === 'v' ? 'u' : baseOf(ch), sepBefore: sep });
+      tokens.push({ idx: letters.length - 1 });
+      sep = false;
+    }
+  });
+
+  const L = letters.length;
+  const isVowel = (i) => i < L && 'aeiou'.includes(letters[i].base);
+  // гласная, продолжающая текущий слог (после разделителя начинается новый слог)
+  const isVowelCont = (i) => isVowel(i) && !letters[i].sepBefore;
+  const baseAt = (i, len) => letters.slice(i, i + len).map((l) => l.base).join('');
+  const noSepInside = (i, end) => {
+    for (let k = i + 1; k < end; k++) if (letters[k].sepBefore) return false;
+    return true;
+  };
+
+  // варианты конца слога, начинающегося в позиции i (сначала более длинные)
+  function ends(i) {
+    const res = [];
+    if (letters[i].base === 'r' && !isVowel(i + 1)) {
+      res.push(i + 1); // «儿»: отдельная буква r в конце слова
+    }
+    let p = i;
+    const two = baseAt(i, 2);
+    if (two === 'zh' || two === 'ch' || two === 'sh') p += 2;
+    else if ('bpmfdtnlgkhjqxrzcsyw'.includes(letters[i].base)) p += 1;
+    if (!isVowel(p)) return res;
+    let v = p + 1;
+    while (isVowelCont(v)) v++;
+    // все возможные границы гласной группы (сначала длинные): «xiao» или «xi»+«ao»
+    // n / ng / r в конце слога допустимы, только если дальше не идёт гласная
+    // (иначе это начало следующего слога; апостроф «dá'àn» считается разделителем)
+    const codaOk = (end) => end >= L || !isVowel(end) || letters[end].sepBefore;
+    for (let vEnd = v; vEnd > p; vEnd--) {
+      if (baseAt(vEnd, 2) === 'ng' && codaOk(vEnd + 2)) res.push(vEnd + 2);
+      if ((baseAt(vEnd, 1) === 'n' || baseAt(vEnd, 1) === 'r') && codaOk(vEnd + 1)) res.push(vEnd + 1);
+      res.push(vEnd);
+    }
+    return res.filter((e, k, arr) => arr.indexOf(e) === k);
+  }
+
+  const memo = new Map();
+  function seg(i, rem) {
+    if (i === L) return rem === 0 ? [] : null;
+    if (rem === 0) return null;
+    const key = i * 100 + rem;
+    if (memo.has(key)) return memo.get(key);
+    let out = null;
+    for (const end of ends(i)) {
+      if (!noSepInside(i, end)) continue;
+      const rest = seg(end, rem - 1);
+      if (rest) {
+        out = [end - i, ...rest];
+        break;
+      }
+    }
+    memo.set(key, out);
+    return out;
+  }
+
+  const lens = L ? seg(0, n) : null;
+  if (!lens) return null;
+
+  const sylOf = [];
+  let pos = 0;
+  lens.forEach((len, s) => {
+    for (let k = 0; k < len; k++) sylOf[pos++] = s;
+  });
+
+  const parts = [];
+  tokens.forEach((t) => {
+    if (t.sep !== undefined) {
+      parts.push({ text: t.sep, syl: null });
+      return;
+    }
+    const syl = sylOf[t.idx];
+    const last = parts[parts.length - 1];
+    if (last && last.syl === syl) last.text += letters[t.idx].ch;
+    else parts.push({ text: letters[t.idx].ch, syl });
+  });
+  return parts;
+}
+
+// Выводит пиньинь слова; у составных слов каждый слог — отдельный span
+function renderPinyin(word) {
+  const text = word.pinyin.join(' ');
+  el.pinyin.textContent = text;
+  const n = [...word.hanzi].length;
+  if (n < 2) return;
+  if (/[^\u4e00-\u9fff]/.test(word.hanzi)) return; // в слове есть знаки (…): показываем пиньинь как есть
+
+  let parts = null;
+  try {
+    parts = splitPinyin(text, n);
+  } catch (e) {
+    parts = null;
+  }
+  if (!parts) return; // не удалось разделить — остаётся обычный текст
+
+  el.pinyin.textContent = '';
+  parts.forEach((p) => {
+    if (p.syl === null) {
+      el.pinyin.appendChild(document.createTextNode(p.text));
+    } else {
+      const span = document.createElement('span');
+      span.className = 'py';
+      span.dataset.i = p.syl;
+      span.textContent = p.text;
+      el.pinyin.appendChild(span);
+    }
+  });
+}
+
+// Текущий слог красным, уже написанные зелёным
+function refreshPinyin() {
+  el.pinyin.querySelectorAll('.py').forEach((s) => {
+    const i = Number(s.dataset.i);
+    s.classList.toggle('current', i === state.charIndex);
+    s.classList.toggle('done', state.doneChars.has(i));
+  });
+}
+
 function loadWord(index) {
   state.wordIndex = index;
   state.charIndex = 0;
   state.doneChars = new Set();
   const word = WORDS[index];
 
-  el.pinyin.textContent = word.pinyin.join(' ');
+  renderPinyin(word);
   el.translation.textContent = word.translation;
   el.wordCounter.textContent = `Слово ${index + 1} из ${WORDS.length}`;
   renderSegments(index);
@@ -219,6 +355,7 @@ function refreshThumbs() {
     n.classList.toggle('done', state.doneChars.has(i));
   });
   el.charsRow.classList.remove('concealed'); // сбрасываем при каждом переходе к новому иероглифу
+  refreshPinyin();
 }
 
 function loadChar(charIndex) {

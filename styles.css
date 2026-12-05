@@ -1072,3 +1072,8 @@ body{
 .chars-row.multi.concealed .char-thumb,
 .chars-row.multi.concealed .char-thumb.done,
 .chars-row.multi.concealed .char-thumb.active:not(.done){color:transparent;}
+
+/* Пиньинь составных слов: текущий слог красным, написанные зелёным */
+.pinyin .py{transition:color .2s ease;}
+.pinyin .py.current{color:var(--hl-red);}
+.pinyin .py.done{color:var(--success);}
